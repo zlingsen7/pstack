@@ -39,24 +39,63 @@ Install pstack as a native plugin:
 
 ## Models
 
-`invoke_subagent` accepts only four `Model` tiers: `"inherit"`, `"flash_lite"`, `"flash"`, and `"pro"`. Never pass a Cursor slug or an `agy models` slug to `invoke_subagent`.
+pstack reads `~/.agents/pstack-models.md` at task start when it exists. The file supports native Antigravity tiers, a `main` model declaration, and custom models exposed through other plugins, MCP servers, custom subagents, CLI runners, or extended host model lists.
 
-| Cursor | Antigravity |
+### Supported entry types
+
+| Entry form | Example | How pstack runs it in Antigravity |
+| --- | --- | --- |
+| Alias | `auto`, `inherit-parent` | Native `invoke_subagent` (`TypeName: "self"`, omit `Model`). |
+| Native tier | `inherit`, `pro`, `flash`, `flash_lite` | Native `invoke_subagent` with `Model: "<tier>"`. |
+| MCP plugin channel | `mumo:gpt-5.4` or `mcp:mumo/ask_model:gpt-5.4` | Call the external plugin's MCP tool via `call_mcp_tool` (read its schema under `<appDataDir>/mcp/<server>/` first). Pass the brief, relevant file contents or diff, and model ID. |
+| Custom subagent channel | `ext-claude` or `subagent:claude-coder` | Native `invoke_subagent` with `TypeName: "<TypeName>"`. Omit `Model` unless the entry also gives a valid tier or accepted slug. |
+| CLI channel | `agy-cli:deepseek-r1` | Run the declared CLI command template via `run_command` inside an isolated `git worktree` for write roles (or read-only for reviewers), replacing `{model}` with the model ID. Collect the diff and report, then clean up temporary worktrees. |
+| Bare custom slug | `claude-opus-4-6`, `deepseek-r1` | Resolve in order: (1) pass `Model: "<slug>"` to `invoke_subagent` only if this session's tool schema accepts arbitrary strings instead of the fixed 4-tier enum; (2) if an explicit `/swarm` session is active and `swarm(action="models", all=true)` lists `<slug>`, pin it with `swarm(action="add", model="<slug>")`; (3) if a declared `cli` or `mcp` channel or `agy -p --model <slug>` supports `<slug>`, dispatch through it; (4) fall back to a native tier (`pro` for frontier code/judgment, `inherit` for general workers, `flash` for lightweight work) and state the fallback explicitly in the reply. |
+
+Any entry may carry an optional `[vendor: <name>]` tag, such as `mumo:gpt-5.4 [vendor: openai]` or `deepseek-r1 [vendor: deepseek]`. When omitted, infer the vendor from the model prefix (`claude-*` and `fable-*` map to `anthropic`; `gemini-*` maps to `google`; `gpt-*`, `o1-*`, `o3-*`, `o4-*`, and `codex-*` map to `openai`; `deepseek-*` maps to `deepseek`; `kimi-*` and `moonshot-*` map to `moonshot`; `qwen-*` maps to `alibaba`; `glm-*` maps to `zhipu`).
+
+### Cursor default fallback mapping
+
+When `~/.agents/pstack-models.md` is absent or leaves a role unset, map the upstream Cursor defaults to native tiers:
+
+| Cursor | Antigravity default |
 | --- | --- |
 | `auto` or `inherit-parent` | `Model: "inherit"`, or omit `Model`. |
 | Frontier code, judgment, and prose (`claude-opus-*`, `claude-fable-*`, `gemini-4-neon-xhigh`) | `Model: "inherit"` when the parent runs a frontier model, or `Model: "pro"`. |
 | Fast or lightweight sweeps, such as transcript slicing | `Model: "flash"` or `Model: "flash_lite"`. |
-| The `pstack-models.mdc` rule, `~/.cursor/rules/pstack-models.mdc` | `~/.agents/pstack-models.md`. Read it at task start if it exists. Map each listed model to an Antigravity tier with the rows above. |
+| `~/.cursor/rules/pstack-models.mdc` | `~/.agents/pstack-models.md`. |
 
-For review panels (`arena` and `interrogate`), `invoke_subagent` picks tiers rather than specific vendor slugs. Panel runs give independent perspectives, but they do not guarantee distinct model vendors or a cross-vendor judge. State that limitation and skip vendor-dependent cross-judging unless distinct models actually ran. Run `agy models` to list exact account model slugs. In headless CLI runs, pass a slug with `agy -p --model <slug> --effort <level>`. An explicit `/swarm` session supports per-worker `model` pinning through the `swarm` tool. Call `swarm` only when the user invoked `/swarm` or a swarm is active.
+### Read-only MCP channels on write roles
+
+External model MCP tools (such as `mumo` or multi-model chat MCP servers) often return text without workspace write or shell access. They fit read-only judgment roles (`arena cross-judge pool`, `judgment and prose`, design reviews) directly. When a user assigns a read-only MCP channel to a write or execution role (`feature, refactoring`, `bug-fix`, `arena runners`, `interrogate reviewers`), ask the external model for a concrete unified diff or repro command, then apply or run it locally in an isolated worktree from the parent agent and verify the real result. State when a channel ran read-only.
+
+### Main model (`main`) and cross-vendor judging
+
+`~/.agents/pstack-models.md` supports an optional `main:` line so users can record or customize their main model:
+
+- `main: auto` follows whatever model the current Antigravity session runs.
+- `main: <model> [vendor: <vendor>]` records the user's host or custom-injected main model (for example from a third-party Antigravity model extension or `agy --model`). If the current session visibly runs a different model, emit one short non-blocking notice at task start and proceed.
+- `main: <mcp-channel>:<model> [vendor: <vendor>]` lets a lighter host session act as executor while consulting the named external model for high-leverage architecture and final judgment calls.
+
+For review panels (`arena` and `interrogate`):
+
+- When runners and `arena cross-judge pool` resolve to distinct external or custom models (via `mcp`, `subagent`, `cli`, active `/swarm`, or accepted custom slugs) whose vendor differs from `main` (or the current parent vendor), run Phase C cross-vendor judging normally.
+- When all available entries collapse to Antigravity's four opaque tiers (`inherit`, `pro`, `flash`, `flash_lite`) with no distinct vendor guarantee, state that limitation and skip vendor-dependent cross-judging.
+
+Never pass an unsupported slug to `invoke_subagent` when its tool schema restricts `Model` to the four-tier enum. Call `swarm` only when the user invoked `/swarm` or a swarm is active.
 
 ## setup-pstack
 
-`invoke_subagent` selects a tier (`inherit`, `flash_lite`, `flash`, or `pro`), not an `agy models` slug. Follow `setup-pstack` with these rules:
+Follow `skills/setup-pstack/SKILL.md` with these Antigravity rules:
 
-- **Detect.** The detected values for `invoke_subagent` are the four tiers (`inherit`, `flash_lite`, `flash`, `pro`), plus `inherit-parent` and `auto`. Never write Cursor slugs or `agy models` slugs into `~/.agents/pstack-models.md`.
-- **Defaults.** Apply the Antigravity `large` / `medium` / `small` tier presets in `skills/setup-pstack/SKILL.md` (or leave roles as `inherit-parent`). Never claim that `~/.agents/pstack-models.md` pins specific vendors on `invoke_subagent`.
-- **Write.** Write `~/.agents/pstack-models.md` with no frontmatter, starting at the `#` comment lines, including `# defaults: 3` and `# budget`, overwriting the whole file.
+- **Multi-source detect.** Gather available models from all four sources present in the session:
+  1. Native `invoke_subagent` `Model` values (`inherit`, `pro`, `flash`, `flash_lite`, plus any extended slugs accepted by its schema).
+  2. Loaded third-party MCP servers that expose model-calling or model-listing tools (such as `mumo` or community multi-model MCP plugins). Inspect `<appDataDir>/mcp/<server>/` schemas and query any model-listing tool when safe.
+  3. Third-party custom subagents registered in the session (excluding built-ins `self`, `research`, `browser`, `image-generator` and pstack's own `poteto-agent`, `comment-sicko`).
+  4. Account or community-injected model slugs from `agy models` (when `agy` CLI is available) plus any custom model or channel the user enters directly.
+- **Channels and `main`.** Write `channel <alias>: <kind> <target>` lines for any external MCP, custom subagent, or CLI channel the user binds. Write `main:` for the user's chosen main model (`auto` by default).
+- **Defaults.** Start from the Antigravity `large` / `medium` / `small` tier presets when no custom models are selected, preserve every user-pinned `main`, `channel`, custom model, and `[vendor: ...]` tag on re-runs, and never claim native tiers alone guarantee distinct vendors.
+- **Write.** Write `~/.agents/pstack-models.md` with no frontmatter, starting at the `#` comment lines, including `# defaults: 4` and `# budget`, overwriting the whole file.
 
 ## Paths
 

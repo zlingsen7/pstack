@@ -11,7 +11,7 @@
   "repository": "https://github.com/zlingsen7/pstack",
   "suggestedPrompts": [
     "/poteto-mode Fix the failing tests and prove the fix against the real artifact",
-    "/setup-pstack Configure pstack model tiers for Antigravity",
+    "/setup-pstack Configure pstack main and subagent models (native tiers or custom plugin models)",
     "/how Explain the architecture and data flow of this module"
   ]
 }
