@@ -2,7 +2,7 @@
 
 > If you want to go fast, go deep first.（想跑得快，先扎得深。）
 
-这是一个面向 **Google Antigravity**（CLI、App 与 IDE）深度适配的原生插件，基于 [Lauren Tan (Poteto)](https://x.com/poteto) 的官方 [pstack](https://github.com/cursor/plugins/tree/main/pstack) 仓库改造而来。插件内置 60 个 Skills（24 条工程原则 + 36 个工作流技能）、22 套 Playbook 以及 2 个专用 Subagent（`poteto-agent`、`comment-sicko`），用于在 Antigravity 中开展严谨、可验证的工程开发与多代理协作。
+这是一个面向 **Google Antigravity**（CLI、App 与 IDE）深度适配的原生插件，基于 [Lauren Tan (Poteto)](https://x.com/poteto) 的官方 [pstack](https://github.com/cursor/plugins/tree/main/pstack) 仓库改造而来。插件内置 61 个 Skills（24 条工程原则 + 37 个工作流技能）、22 套 Playbook、2 个专用 Subagent（`poteto-agent`、`comment-sicko`）以及自动更新检查钩子（`hooks.json`），用于在 Antigravity 中开展严谨、可验证的工程开发与多代理协作。
 
 ## 安装（Antigravity）
 
@@ -62,7 +62,7 @@ git clone https://github.com/zlingsen7/pstack.git
    ```bash
    agy plugin list
    ```
-2. 在 Antigravity 对话中运行一次 [`/setup-pstack`](./skills/setup-pstack/SKILL.md)，配置各角色使用的模型档位（`inherit`、`pro`、`flash`、`flash_lite`），配置会写入 `~/.agents/pstack-models.md`。
+2. 在 Antigravity 对话中运行一次 [`/setup-pstack`](./skills/setup-pstack/SKILL.md)，配置主模型（`main`）及各角色使用的模型（支持原生档位 `inherit`、`pro`、`flash`、`flash_lite`，也支持其他插件/MCP、自定义 Subagent 或扩展注入的自定义模型），配置会写入 `~/.agents/pstack-models.md`。
 3. 遇到非平凡开发任务时直接调用 [`/poteto-mode`](./skills/poteto-mode/SKILL.md)；不确定该用哪个技能时，可先问 [`/poteto-help`](./skills/poteto-help/SKILL.md)。
 
 第一次接触 `pstack`？可以先阅读 [pstack 使用指南](./docs/guide/README.md)。
@@ -75,7 +75,8 @@ git clone https://github.com/zlingsen7/pstack.git
 - **内置 Subagents：** [agents/poteto-agent.md](./agents/poteto-agent.md) 与 [agents/comment-sicko.md](./agents/comment-sicko.md) 声明了原生的 Antigravity 子代理工具权限（`subagent: true`、`mainAgent: false`）。
 - **工具链映射：** 将原版 Cursor 流程映射为 Antigravity 原生能力（`invoke_subagent` 配合 `Workspace: "share"` / `"branch"`、`ask_question`、`update_steps`、`schedule`、内置 `browser`、`run_command` 与 `agy-customizations`）。
 - **Swarm 命名避让：** 原 `/swarm` 已重命名为 [`/pstack-swarm`](./skills/pstack-swarm/SKILL.md)，避免与 Antigravity 内置的 `/swarm` 协调工具冲突。
-- **模型档位配置：** [`/setup-pstack`](./skills/setup-pstack/SKILL.md) 会在 `~/.agents/pstack-models.md` 中配置 Antigravity 支持的四个子代理模型档位（`inherit`、`pro`、`flash`、`flash_lite`）。
+- **开放模型配置与跨插件兼容：** [`/setup-pstack`](./skills/setup-pstack/SKILL.md) 会在 `~/.agents/pstack-models.md` 中配置主模型（`main`）、可选外部调用通道（`channel`）与各角色模型，既支持原生四档（`inherit`、`pro`、`flash`、`flash_lite`），也兼容其他插件的 MCP 模型工具（如 `mumo`）、自定义 Subagent、CLI 通道与宿主注入的自定义模型。
+- **自动更新检查与后台更新：** 根目录 [`hooks.json`](./hooks.json) 在新会话启动时异步检查最新版本（零阻塞，默认 6 小时缓存），发现新版本后弹出交互选择卡，支持一键后台更新（自动兼容 `git clone` 与目录复制安装）、24 小时后再提醒或跳过该版本；也可随时运行 [`/update-pstack`](./skills/update-pstack/SKILL.md) 手动触发。
 - **跳过 Cursor 专属特性：** Cursor Automations（[`automations/benny/`](./automations/benny/)）、Bugbot 触发器、`cursor-team-kit`（`/deslop`、`control-cli`、`control-ui`）及 Webhook 例程在 Antigravity 中不适用，执行到相关步骤时会自动按规范跳过并说明原因。
 
 ## 使用方法
@@ -133,13 +134,14 @@ git clone https://github.com/zlingsen7/pstack.git
 ```
 
 <details>
-<summary>查看全部 36 个工作流技能</summary>
+<summary>查看全部 37 个工作流技能</summary>
 
 | 技能 | 适用场景 |
 |---|---|
 | [`/poteto-mode`](./skills/poteto-mode/SKILL.md) | 所有非平凡工程任务的默认入口。 |
 | [`/poteto-help`](./skills/poteto-help/SKILL.md) | 初次使用 pstack，或不确定该用哪个技能、Playbook 或原则。 |
-| [`/setup-pstack`](./skills/setup-pstack/SKILL.md) | 为不同角色配置 Antigravity 模型档位，写入 `~/.agents/pstack-models.md`。 |
+| [`/setup-pstack`](./skills/setup-pstack/SKILL.md) | 配置主模型及各子代理角色模型（支持原生档位与外部插件/自定义模型），写入 `~/.agents/pstack-models.md`。 |
+| [`/update-pstack`](./skills/update-pstack/SKILL.md) | 检查 GitHub 最新版本并在后台安全更新已安装的 `pstack` 插件。 |
 | [`/in-your-own-words`](./skills/in-your-own-words/SKILL.md) | 让代理在动手前先用自己的话复述你的目标与问题。 |
 | [`/sharpen`](./skills/sharpen/SKILL.md) | 在执行前深化你的提示词（补全方法论、工具与外部验证手段）。 |
 | [`/reframe`](./skills/reframe/SKILL.md) | 借助精确的领域术语重新界定并命名模糊的需求或问题。 |
@@ -219,7 +221,7 @@ git clone https://github.com/zlingsen7/pstack.git
 
 ## 个性化定制
 
-- **调整模型档位：** 运行 [`/setup-pstack`](./skills/setup-pstack/SKILL.md)，在 `~/.agents/pstack-models.md` 中覆盖各角色的默认 Antigravity 模型档位。
+- **调整模型配置：** 运行 [`/setup-pstack`](./skills/setup-pstack/SKILL.md)，在 `~/.agents/pstack-models.md` 中自定义主模型（`main`）、外部模型通道及各角色模型。
 - **生成个人专属工作流：** 运行 [`/automate-me`](./skills/automate-me/SKILL.md)，基于你的真实工作习惯生成专属 `-mode` 技能（底层仍复用 `pstack`）。
 
 ## 在其他 Agent 中使用 Skills

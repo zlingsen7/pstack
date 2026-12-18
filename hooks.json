@@ -1,0 +1,11 @@
+{
+  "pstack-update-check": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./scripts/check-update.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}
